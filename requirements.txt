@@ -1,0 +1,5 @@
+opencv-python>=4.5
+numpy>=1.21
+flask>=2.2
+# optional, only for: python webapp/app.py --https  (live camera preview on phones)
+# cryptography>=41

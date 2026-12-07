@@ -1,0 +1,31 @@
+# --- generated test output (recreated on every run) ---
+runs/
+results/
+scratch_out/
+LCD_inspection_results/
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+env/
+
+# --- secrets / certificates (never commit) ---
+.env
+*.pem
+*.key
+*.crt
+
+# --- editor / OS ---
+.vscode/
+.idea/
+.claude/
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# --- Office lock files ---
+~$*

@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Display Board Tester</title>
+<style>
+  :root{
+    --bg:#f3f4f7; --card:#fff; --ink:#1d2330; --muted:#6b7280; --line:#e3e6ec;
+    --pass:#1f9d55; --fail:#d32f2f; --retake:#ef8a00; --wait:#8a94a6; --accent:#2563eb;
+    --lcd:#cfe0ff; --lcdink:#24365f;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:15px/1.45 system-ui,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+  header{background:#151a26;color:#fff;padding:14px 22px;display:flex;flex-wrap:wrap;gap:14px;align-items:center}
+  header h1{font-size:18px;margin:0;font-weight:650;letter-spacing:.2px}
+  header .board{color:#9aa4b8;font-size:13px}
+  header .spacer{flex:1}
+  header input{background:#222a3b;border:1px solid #333d52;color:#fff;border-radius:7px;padding:7px 10px;width:190px}
+  main{max-width:1280px;margin:0 auto;padding:18px}
+  button,.btn{font:inherit;border:0;border-radius:8px;padding:9px 14px;cursor:pointer;background:#e8ebf1;color:var(--ink);
+    display:inline-flex;align-items:center;gap:7px;text-decoration:none;white-space:nowrap}
+  button:hover,.btn:hover{filter:brightness(.96)}
+  .primary{background:var(--accent);color:#fff}
+  .ghost{background:transparent;border:1px solid #3a4560;color:#dfe5f1}
+  button:disabled{opacity:.5;cursor:default}
+
+  /* board banner */
+  #banner{border-radius:12px;padding:16px 20px;color:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:16px;
+    background:var(--wait);box-shadow:0 2px 8px #0001;margin-bottom:16px}
+  #banner .verdict{font-size:30px;font-weight:800;letter-spacing:1px}
+  #banner .sub{opacity:.92}
+  #banner .steps{display:flex;gap:8px;flex-wrap:wrap}
+  #banner .chip{background:#ffffff2e;border-radius:20px;padding:3px 11px;font-size:13px}
+  #banner .actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+  #banner .actions .btn,#banner .actions button{background:#ffffff26;color:#fff}
+
+  .toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+  .toolbar .hint{color:var(--muted);font-size:13px}
+
+  /* step cards */
+  #steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,560px),1fr));gap:16px}
+  .card{background:var(--card);border-radius:12px;box-shadow:0 1px 3px #0002;padding:14px 16px;position:relative;
+    border:2px solid transparent;transition:border-color .15s}
+  .card.drag{border-color:var(--accent);border-style:dashed}
+  .card .head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+  .card .num{width:28px;height:28px;border-radius:50%;background:#151a26;color:#fff;display:grid;place-items:center;font-weight:700;font-size:14px}
+  .card .title{font-weight:650;font-size:16px}
+  .badge{color:#fff;border-radius:6px;padding:2px 10px;font-weight:700;font-size:13px;margin-left:auto;background:var(--wait)}
+  .PASS{background:var(--pass)!important} .FAIL{background:var(--fail)!important}
+  .RETAKE,.INCOMPLETE{background:var(--retake)!important} .WAITING,.NOT_TESTED{background:var(--wait)!important}
+  .lcd{font:17px/1.25 Consolas,"Courier New",monospace;background:var(--lcd);color:var(--lcdink);padding:6px 10px;border-radius:6px;
+    display:inline-block;white-space:pre;letter-spacing:1px}
+  .lcd.exp{background:#eceef3;color:#5b6475}
+  .label{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin:10px 0 4px}
+  .card .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .card .result img{width:100%;border-radius:8px;border:1px solid var(--line);margin-top:10px;cursor:zoom-in;display:block}
+  .card ul{margin:6px 0 0;padding-left:20px} .card li{margin:2px 0}
+  .card li.ok{color:var(--pass);list-style:"✓  "}
+  .leds span{display:inline-block;margin-right:14px;font-size:13px}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px;background:#bbb}
+  .dot.ON.red{background:#ff2a2a;box-shadow:0 0 6px #f00} .dot.ON.green{background:#4cff3a;box-shadow:0 0 6px #3f3}
+  .dot.NOT_VISIBLE{background:transparent;border:1px dashed #999}
+  .busy{position:absolute;inset:0;background:#ffffffd0;border-radius:12px;display:none;place-items:center;font-weight:600;z-index:2}
+  .card.loading .busy{display:grid}
+  .spin{width:34px;height:34px;border:4px solid #c9d3e6;border-top-color:var(--accent);border-radius:50%;animation:sp 0.8s linear infinite;margin:0 auto 8px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .warn{background:#fff4e0;border:1px solid #f3c27a;color:#7a4b00;border-radius:8px;padding:8px 12px;margin:0 0 14px;font-size:14px}
+
+  /* camera modal */
+  #cam{position:fixed;inset:0;background:#000d;display:none;z-index:10;flex-direction:column}
+  #cam.open{display:flex}
+  #cam .top{color:#fff;padding:12px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  #cam .top .step{font-weight:700;font-size:17px}
+  #cam .top .expect{font:14px Consolas,monospace;color:#b9c8ee;white-space:pre}
+  #cam .stage{flex:1;position:relative;display:grid;place-items:center;overflow:hidden}
+  #cam video{max-width:100%;max-height:100%;background:#111}
+  #cam .guide{position:absolute;border:2px dashed #ffd84a;border-radius:8px;width:56%;aspect-ratio:4.7/1;pointer-events:none;
+    box-shadow:0 0 0 9999px #0000003a}
+  #cam .guide span{position:absolute;top:-24px;left:0;color:#ffd84a;font-size:12px}
+  #cam .bottom{display:flex;gap:12px;justify-content:center;align-items:center;padding:14px;flex-wrap:wrap}
+  #shutter{width:68px;height:68px;border-radius:50%;background:#fff;border:5px solid #9aa4b8;padding:0}
+  #shutter:active{transform:scale(.94)}
+  #cam select{background:#222a3b;color:#fff;border:1px solid #3a4560;border-radius:7px;padding:7px}
+  #cam .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
+  #camSet{position:absolute;top:10px;right:10px;width:300px;max-height:calc(100% - 20px);overflow:auto;background:#151a26ee;
+    color:#e6ebf5;border-radius:10px;padding:12px 14px;font-size:13px;display:none;z-index:3}
+  #camSet.open{display:block}
+  #camSet h3{margin:0 0 8px;font-size:14px}
+  #camSet .row{margin:9px 0}
+  #camSet .row label{display:flex;justify-content:space-between;gap:8px}
+  #camSet input[type=range]{width:100%}
+  #camSet .note{color:#9aa4b8;font-size:12px;margin-top:8px}
+  #camSet button{padding:6px 10px;font-size:13px}
+  #meter{position:absolute;top:10px;left:10px;padding:6px 12px;border-radius:20px;font-size:13px;font-weight:600;color:#fff;
+    background:#0009;z-index:3}
+  #meter.ok{background:#1f9d55e0} #meter.bad{background:#d32f2fe0} #meter.dim{background:#ef8a00e0}
+  #cam .toast{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);background:#000b;color:#fff;padding:7px 14px;border-radius:20px;font-size:14px;display:none}
+
+  #zoom{position:fixed;inset:0;background:#000e;display:none;z-index:11;place-items:center;cursor:zoom-out}
+  #zoom img{max-width:96vw;max-height:94vh}
+  #zoom.open{display:grid}
+
+  #history{margin-top:22px}
+  #history table{width:100%;border-collapse:collapse;background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 1px 3px #0002}
+  #history td,#history th{padding:8px 12px;border-bottom:1px solid var(--line);text-align:left;font-size:14px}
+  #history th{background:#f7f8fa;color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase}
+  @media(max-width:640px){header input{width:100%} #banner .verdict{font-size:24px}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Display Board Tester</h1><div class="board" id="boardName"></div></div>
+  <div class="spacer"></div>
+  <input id="serial" placeholder="Board serial no. (optional)" autocomplete="off">
+  <button class="ghost" id="newBoard" title="Start testing a new board">＋ New board</button>
+</header>
+
+<main>
+  <div id="insecure" class="warn" style="display:none">
+    Live camera preview needs <b>localhost</b> or <b>HTTPS</b>. On this connection, "Camera" opens your phone's own camera
+    app instead, which works the same. For live preview on a phone, start the server with <code>--https</code>.
+  </div>
+
+  <div id="banner">
+    <div><div class="verdict" id="bVerdict">WAITING</div><div class="sub" id="bSub">0 of 4 photos</div></div>
+    <div class="steps" id="bSteps"></div>
+    <div class="actions">
+      <a class="btn" id="reportLink" href="#" target="_blank" style="display:none">📄 Report</a>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <button class="primary" id="camAll">📷 Capture set with camera</button>
+    <label class="btn" for="multi">⬆ Upload all 4 photos</label>
+    <input type="file" id="multi" accept="image/*" multiple hidden>
+    <span class="hint">Photos uploaded together are sorted into the right steps automatically. You can also drop files on a step.</span>
+  </div>
+
+  <div id="steps"></div>
+
+  <section id="history">
+    <div class="label">Recent boards</div>
+    <table><thead><tr><th>Time</th><th>Serial</th><th>Verdict</th><th>Steps</th><th></th></tr></thead><tbody id="histBody"></tbody></table>
+  </section>
+</main>
+
+<!-- live camera -->
+<div id="cam">
+  <div class="top">
+    <div class="step" id="camStep"></div>
+    <div class="expect" id="camExpect"></div>
+    <div style="flex:1"></div>
+    <select id="camSelect"></select>
+    <button class="ghost" id="camSetBtn" title="Exposure, focus, colour">⚙ Camera settings</button>
+    <button class="ghost" id="camClose">✕ Close</button>
+  </div>
+  <div class="stage">
+    <video id="video" autoplay playsinline muted></video>
+    <div id="meter"></div>
+    <div id="camSet">
+      <h3>Camera settings</h3>
+      <div id="camSetRows"></div>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <button id="camSetAuto">Reset to auto</button>
+      </div>
+      <div class="note">Turn exposure down until the badge says <b>LCD exposure OK</b> and the dot boxes are visible.
+        Saturation 0 (black &amp; white) works best. Settings are saved and applied every time the camera opens.</div>
+    </div>
+    <div class="guide"><span>Fit the LCD here · keep both LEDs in view on the left</span></div>
+    <div class="flash" id="flash"></div>
+    <div class="toast" id="toast"></div>
+  </div>
+  <div class="bottom">
+    <button class="ghost" id="camPrev">◀ Prev step</button>
+    <button id="shutter" title="Capture (Space)"></button>
+    <button class="ghost" id="camNext">Next step ▶</button>
+  </div>
+</div>
+
+<div id="zoom"><img id="zoomImg" alt=""></div>
+<input type="file" id="nativeCam" accept="image/*" capture="environment" hidden>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let PLAN = null, RUN = null, camStepIdx = 0, stream = null, nativeTarget = null;
+const results = {};                       // screen id -> result json
+const liveCamOK = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+
+async function api(url, opts = {}) {
+  const r = await fetch(url, opts);
+  if (!r.ok) throw new Error((await r.text()).slice(0, 300) || r.statusText);
+  return r.json();
+}
+
+/* ------------------------------------------------------------------ setup */
+async function init() {
+  PLAN = await api("/api/plan");
+  $("#boardName").textContent = PLAN.board;
+  if (!liveCamOK) $("#insecure").style.display = "block";
+  renderSteps();
+  const open = new URLSearchParams(location.search).get("run");
+  if (open) await openRun(open); else await newRun();
+  loadHistory();
+}
+
+async function newRun() {
+  const j = await api("/api/run", {method: "POST", headers: {"Content-Type": "application/json"},
+                                   body: JSON.stringify({serial: $("#serial").value})});
+  RUN = j.run_id;
+  history.replaceState(null, "", "/");
+  for (const k in results) delete results[k];
+  PLAN.screens.forEach(s => renderResult(s.id));
+  updateBanner({board: "WAITING", screens: Object.fromEntries(PLAN.screens.map(s => [s.id, "NOT_TESTED"])), done: 0, total: PLAN.screens.length});
+  $("#reportLink").style.display = "none";
+}
+
+async function openRun(id) {
+  try {
+    const j = await api(`/api/run/${encodeURIComponent(id)}`);
+    RUN = j.run_id;
+    $("#serial").value = j.serial || "";
+    for (const k in results) delete results[k];
+    j.results.forEach(r => { results[r.screen_id] = r; });
+    PLAN.screens.forEach(s => renderResult(s.id));
+    updateBanner(j.board);
+  } catch (e) {
+    alert("Cannot open that board: " + e.message);
+    history.replaceState(null, "", "/");
+    await newRun();
+  }
+}
+
+function renderSteps() {
+  $("#steps").innerHTML = PLAN.screens.map((s, i) => `
+    <section class="card" id="card-${s.id}" data-screen="${s.id}">
+      <div class="busy"><div><div class="spin"></div>Inspecting…</div></div>
+      <div class="head"><div class="num">${i + 1}</div><div class="title">${esc(s.title)}</div>
+        <span class="badge WAITING" id="badge-${s.id}">WAITING</span></div>
+      <div class="label">Board must show</div>
+      <div class="lcd exp">${esc(s.lines.join("\n"))}</div>
+      ${Object.entries(s.leds).some(([k, v]) => v !== "ANY") ? `<div class="label">LEDs</div><div class="leds">${
+        Object.entries(s.leds).filter(([k, v]) => v !== "ANY").map(([k, v]) => `<span><i class="dot ${v} ${k}"></i>${k} must be ${v}</span>`).join("")}</div>` : ""}
+      <div class="result" id="res-${s.id}"></div>
+      <div class="btns">
+        <button class="primary" onclick="openCam(${i})">📷 Camera</button>
+        <label class="btn" for="file-${s.id}">⬆ Upload</label>
+        <input type="file" id="file-${s.id}" accept="image/*" hidden onchange="fileChosen(this,'${s.id}')">
+        <button id="clear-${s.id}" onclick="clearStep('${s.id}')" style="display:none">✕ Clear</button>
+      </div>
+    </section>`).join("");
+  document.querySelectorAll(".card").forEach(card => {
+    card.addEventListener("dragover", e => { e.preventDefault(); card.classList.add("drag"); });
+    card.addEventListener("dragleave", () => card.classList.remove("drag"));
+    card.addEventListener("drop", e => {
+      e.preventDefault(); card.classList.remove("drag");
+      const f = [...e.dataTransfer.files].filter(f => f.type.startsWith("image/"));
+      if (f.length === 1) send(f[0], card.dataset.screen);
+      else if (f.length > 1) f.forEach(x => send(x, "auto"));
+    });
+  });
+}
+
+/* ------------------------------------------------------------------ upload / inspect */
+function fileChosen(input, screen) {
+  if (input.files[0]) send(input.files[0], screen);
+  input.value = "";
+}
+$("#multi").onchange = e => {
+  const files = [...e.target.files];
+  if (files.length > 4) alert("Only one set of 4 photos per board: the first 4 are used.");
+  files.slice(0, 4).forEach(f => send(f, "auto"));
+  e.target.value = "";
+};
+
+let pendingAuto = 0;
+const pendingStep = {};          // screen id -> photos in flight sent to that exact step
+async function send(blob, screen) {
+  const direct = screen !== "auto";
+  if (direct) pendingStep[screen] = (pendingStep[screen] || 0) + 1; else pendingAuto++;
+  refreshBusy();
+  const fd = new FormData();
+  fd.append("image", blob, blob.name || "camera.jpg");
+  fd.append("screen", screen);
+  try {
+    const j = await api(`/api/run/${RUN}/check`, {method: "POST", body: fd});
+    const sid = j.result.screen_id;
+    if (j.placed) {
+      if (screen === "auto" && results[sid]) toast(`Two photos look like "${titleOf(sid)}": kept the latest`);
+      results[sid] = j.result;
+      renderResult(sid);
+    } else {
+      alert("Could not tell which test screen this photo shows:\n\n" + (j.result.reasons.join("\n") || "unknown screen") +
+            "\n\nUpload it on the right step instead.");
+    }
+    updateBanner(j.board);
+    loadHistory();
+  } catch (err) {
+    alert("Inspection failed: " + err.message);
+  } finally {
+    if (direct) pendingStep[screen]--; else pendingAuto--;
+    refreshBusy();
+  }
+}
+/* A step shows the spinner while a photo sent to it is in flight, or while auto-sorted
+   photos are in flight and the step has no result yet. */
+function refreshBusy() {
+  PLAN.screens.forEach(s => {
+    const busy = (pendingStep[s.id] || 0) > 0 || (pendingAuto > 0 && !results[s.id]);
+    $(`#card-${s.id}`).classList.toggle("loading", busy);
+  });
+}
+const titleOf = id => (PLAN.screens.find(s => s.id === id) || {title: id}).title;
+
+async function clearStep(sid) {
+  const j = await api(`/api/run/${RUN}/screen/${sid}`, {method: "DELETE"});
+  delete results[sid];
+  renderResult(sid);
+  updateBanner(j.board);
+}
+
+function renderResult(sid) {
+  const r = results[sid], box = $(`#res-${sid}`), badge = $(`#badge-${sid}`);
+  $(`#clear-${sid}`).style.display = r ? "" : "none";
+  if (!r) { box.innerHTML = ""; badge.className = "badge WAITING"; badge.textContent = "WAITING"; return; }
+  badge.className = "badge " + r.verdict; badge.textContent = r.verdict;
+  const findings = r.reasons.length ? r.reasons.map(m => `<li>${esc(m)}</li>`).join("") : `<li class="ok">All dots and characters glowing correctly</li>`;
+  const leds = r.leds.map(l => `<span><i class="dot ${l.state} ${l.key}"></i>${esc(l.key)}: <b>${l.state}</b></span>`).join("");
+  box.innerHTML = `
+    <div class="label">LCD reads</div><div class="lcd">${esc((r.lines.length ? r.lines : ["(LCD not found)"]).join("\n").replace(/#/g, "█"))}</div>
+    <div class="label">Indicator LEDs</div><div class="leds">${leds || "–"}</div>
+    <div class="label">Findings</div><ul>${findings}</ul>
+    <img src="${r.annotated_url}" alt="annotated result" onclick="zoom(this.src)">`;
+  if (r.verdict === "RETAKE") box.insertAdjacentHTML("beforeend", `<div class="warn" style="margin-top:10px">Retake this photo: hold steady, avoid glare, keep the LCD and both LEDs in frame.</div>`);
+}
+
+function updateBanner(b) {
+  const label = b.board === "INCOMPLETE" ? (b.done ? "IN PROGRESS" : "WAITING") : b.board;
+  const cls = b.board === "INCOMPLETE" ? (b.done ? "RETAKE" : "WAITING") : b.board;
+  $("#banner").className = cls; $("#banner").id = "banner";
+  $("#bVerdict").textContent = label === "PASS" ? "BOARD PASS" : label === "FAIL" ? "BOARD FAIL" : label;
+  $("#bSub").textContent = `${b.done} of ${b.total} photos tested` + (b.board === "FAIL" ? " · see the failed step(s) below" : "");
+  $("#bSteps").innerHTML = PLAN.screens.map((s, i) => `<span class="chip">${i + 1}. ${esc(s.title)}: ${b.screens[s.id].replace("NOT_TESTED", "–")}</span>`).join("");
+  if (b.report_url) { $("#reportLink").href = b.report_url; $("#reportLink").style.display = b.done ? "" : "none"; }
+}
+
+/* ------------------------------------------------------------------ live camera */
+async function openCam(idx) {
+  camStepIdx = idx;
+  if (!liveCamOK) {                   // insecure origin on a phone: use the native camera app
+    nativeTarget = PLAN.screens[idx].id;
+    $("#nativeCam").click();
+    return;
+  }
+  taken.clear();
+  $("#cam").classList.add("open");
+  showCamStep();
+  await startStream($("#camSelect").value || null);
+  await listCams();
+}
+$("#nativeCam").onchange = e => { if (e.target.files[0]) send(e.target.files[0], nativeTarget); e.target.value = ""; };
+$("#camAll").onclick = () => {
+  const first = PLAN.screens.findIndex(s => !results[s.id]);
+  openCam(first < 0 ? 0 : first);
+};
+
+async function startStream(deviceId) {
+  stopStream();
+  const video = deviceId ? {deviceId: {exact: deviceId}} : {facingMode: {ideal: "environment"}};
+  Object.assign(video, {width: {ideal: 2560}, height: {ideal: 1440}});
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({video, audio: false});
+    $("#video").srcObject = stream;
+  } catch (err) {
+    alert("Cannot open the camera: " + err.message);
+    closeCam();
+    return;
+  }
+  await applySavedSettings();
+  buildSettingsPanel();
+  startMeter();
+}
+function stopStream() { stopMeter(); if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } }
+
+/* ---- camera settings: the browser opens the camera with the driver defaults (auto exposure,
+   colour), which wash the LCD out.  Manual values are saved per camera and re-applied on open. */
+const CAM_CTRLS = [
+  {key: "exposureTime",     label: "Exposure",      mode: ["exposureMode", "manual"]},
+  {key: "brightness",       label: "Brightness"},
+  {key: "contrast",         label: "Contrast"},
+  {key: "saturation",       label: "Saturation (0 = black & white)"},
+  {key: "sharpness",        label: "Sharpness"},
+  {key: "focusDistance",    label: "Focus",         mode: ["focusMode", "manual"]},
+  {key: "colorTemperature", label: "White balance", mode: ["whiteBalanceMode", "manual"]},
+];
+const camTrack = () => stream && stream.getVideoTracks()[0];
+const camKey = () => "camSettings:" + ((camTrack() && camTrack().getSettings().deviceId) || "default");
+const loadCamSettings = () => { try { return JSON.parse(localStorage.getItem(camKey())) || {}; } catch { return {}; } };
+const camCaps = () => { const t = camTrack(); return (t && t.getCapabilities) ? t.getCapabilities() : {}; };
+
+async function setCamControl(ctrl, value) {
+  const t = camTrack(), caps = camCaps(), c = {};
+  if (ctrl.mode && caps[ctrl.mode[0]] && caps[ctrl.mode[0]].includes(ctrl.mode[1])) c[ctrl.mode[0]] = ctrl.mode[1];
+  c[ctrl.key] = value;
+  try { await t.applyConstraints({advanced: [c]}); return true; }
+  catch (e) { console.warn("camera setting refused", ctrl.key, e); return false; }
+}
+async function applySavedSettings() {
+  const saved = loadCamSettings(), caps = camCaps();
+  for (const ctrl of CAM_CTRLS)
+    if (saved[ctrl.key] !== undefined && caps[ctrl.key]) await setCamControl(ctrl, saved[ctrl.key]);
+}
+function buildSettingsPanel() {
+  const caps = camCaps(), cur = camTrack() ? camTrack().getSettings() : {};
+  const rows = CAM_CTRLS.filter(c => caps[c.key] && caps[c.key].max > caps[c.key].min);
+  $("#camSetRows").innerHTML = rows.length ? rows.map(c => {
+    const r = caps[c.key], v = cur[c.key] ?? r.min;
+    return `<div class="row"><label><span>${esc(c.label)}</span><b id="cv-${c.key}">${+(+v).toFixed(2)}</b></label>
+      <input type="range" data-key="${c.key}" min="${r.min}" max="${r.max}" step="${r.step || 1}" value="${v}"></div>`;
+  }).join("") : `<div class="note">This camera or browser does not allow exposure control from the page.
+      Use <code>python camera_settings.py</code> to set it, then close that window before opening this camera.</div>`;
+  $("#camSetRows").querySelectorAll("input[type=range]").forEach(inp => {
+    inp.oninput = async () => {
+      const ctrl = CAM_CTRLS.find(c => c.key === inp.dataset.key), v = +inp.value;
+      $(`#cv-${ctrl.key}`).textContent = +v.toFixed(2);
+      if (await setCamControl(ctrl, v)) {
+        const s = loadCamSettings(); s[ctrl.key] = v; localStorage.setItem(camKey(), JSON.stringify(s));
+      }
+    };
+  });
+}
+$("#camSetBtn").onclick = () => $("#camSet").classList.toggle("open");
+$("#camSetAuto").onclick = async () => {
+  localStorage.removeItem(camKey());
+  const t = camTrack(), caps = camCaps(), c = {};
+  for (const ctrl of CAM_CTRLS)
+    if (ctrl.mode && caps[ctrl.mode[0]] && caps[ctrl.mode[0]].includes("continuous")) c[ctrl.mode[0]] = "continuous";
+  try { await t.applyConstraints({advanced: [c]}); } catch (e) {}
+  buildSettingsPanel();
+};
+
+/* ---- exposure meter: same rule as camera_settings.py, on the bright LCD area near the centre */
+let meterTimer = null;
+function startMeter() { stopMeter(); meterTimer = setInterval(updateMeter, 500); }
+function stopMeter() { clearInterval(meterTimer); meterTimer = null; }
+function updateMeter() {
+  const v = $("#video"), m = $("#meter");
+  if (!v.videoWidth) return;
+  const W = 200, H = Math.round(W * v.videoHeight / v.videoWidth);
+  const c = updateMeter.c || (updateMeter.c = document.createElement("canvas"));
+  c.width = W; c.height = H;
+  const g = c.getContext("2d", {willReadFrequently: true});
+  g.drawImage(v, 0, 0, W, H);
+  const d = g.getImageData(Math.round(W * .1), Math.round(H * .2), Math.round(W * .8), Math.round(H * .6)).data;
+  const grey = [];
+  for (let i = 0; i < d.length; i += 4) grey.push(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+  const mean = grey.reduce((a, b) => a + b, 0) / grey.length;
+  const lcd = grey.filter(x => x > Math.max(mean, 60)).sort((a, b) => a - b);   // the back-lit glass
+  const res = `${v.videoWidth}×${v.videoHeight}`;
+  if (lcd.length < grey.length * 0.08) { m.className = "dim"; m.textContent = `LCD not found in the centre · ${res}`; return; }
+  const med = lcd[lcd.length >> 1], white = 100 * lcd.filter(x => x >= 250).length / lcd.length;
+  if (white > 5)      { m.className = "bad"; m.textContent = `LCD ${white.toFixed(0)}% pure white: LOWER the exposure · ${res}`; }
+  else if (med > 215) { m.className = "bad"; m.textContent = `LCD too bright, dots faint: LOWER the exposure · ${res}`; }
+  else if (med < 100) { m.className = "dim"; m.textContent = `LCD too dark: raise the exposure a little · ${res}`; }
+  else                { m.className = "ok";  m.textContent = `LCD exposure OK · ${res}`; }
+}
+async function listCams() {
+  const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+  const cur = stream && stream.getVideoTracks()[0].getSettings().deviceId;
+  $("#camSelect").innerHTML = devs.map((d, i) => `<option value="${d.deviceId}" ${d.deviceId === cur ? "selected" : ""}>${esc(d.label || "Camera " + (i + 1))}</option>`).join("");
+  $("#camSelect").style.display = devs.length > 1 ? "" : "none";
+}
+$("#camSelect").onchange = e => startStream(e.target.value);
+function closeCam() { stopStream(); $("#cam").classList.remove("open"); }
+$("#camClose").onclick = closeCam;
+$("#camPrev").onclick = () => { camStepIdx = (camStepIdx + PLAN.screens.length - 1) % PLAN.screens.length; showCamStep(); };
+$("#camNext").onclick = () => { camStepIdx = (camStepIdx + 1) % PLAN.screens.length; showCamStep(); };
+function showCamStep() {
+  const s = PLAN.screens[camStepIdx];
+  $("#camStep").textContent = `Step ${camStepIdx + 1} of ${PLAN.screens.length}: ${s.title}` + (results[s.id] ? `  (done: ${results[s.id].verdict})` : "");
+  $("#camExpect").textContent = s.lines.join("   /   ");
+}
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = "none", 2200); }
+
+$("#shutter").onclick = capture;
+document.addEventListener("keydown", e => {
+  if ($("#cam").classList.contains("open") && e.code === "Space") { e.preventDefault(); capture(); }
+  if (e.key === "Escape") { closeCam(); $("#zoom").classList.remove("open"); }
+});
+function capture() {
+  const v = $("#video");
+  if (!v.videoWidth) return;
+  const c = document.createElement("canvas");
+  c.width = v.videoWidth; c.height = v.videoHeight;
+  c.getContext("2d").drawImage(v, 0, 0);
+  $("#flash").style.opacity = .8; setTimeout(() => $("#flash").style.opacity = 0, 120);
+  const s = PLAN.screens[camStepIdx];
+  c.toBlob(b => { b.name = `${s.id}_camera.jpg`; send(b, s.id); }, "image/jpeg", 0.93);
+  toast(`Captured "${s.title}": inspecting…`);
+  // move on to the next step without a photo (results arrive later, so also skip
+  // steps captured in this session); close the camera when the set is complete
+  taken.add(s.id);
+  const n = PLAN.screens.length;
+  for (let k = 1; k <= n; k++) {
+    const j = (camStepIdx + k) % n, id = PLAN.screens[j].id;
+    if (!results[id] && !taken.has(id)) { camStepIdx = j; showCamStep(); return; }
+  }
+  setTimeout(closeCam, 600);
+}
+const taken = new Set();
+
+/* ------------------------------------------------------------------ misc */
+function zoom(src) { $("#zoomImg").src = src; $("#zoom").classList.add("open"); }
+$("#zoom").onclick = () => $("#zoom").classList.remove("open");
+$("#newBoard").onclick = () => { $("#serial").value = ""; newRun(); };
+$("#serial").onchange = () => RUN && api(`/api/run/${RUN}/serial`, {method: "POST", headers: {"Content-Type": "application/json"},
+                                                                      body: JSON.stringify({serial: $("#serial").value})});
+async function loadHistory() {
+  const items = await api("/api/history");
+  $("#histBody").innerHTML = items.map(h => `<tr>
+      <td>${esc((h.started || "").replace("T", " "))}</td><td>${esc(h.serial || "–")}</td>
+      <td><span class="badge ${h.board}" style="margin:0">${h.board === "INCOMPLETE" ? "INCOMPLETE" : h.board}</span></td>
+      <td>${h.done}/${Object.keys(h.screens || {}).length}</td>
+      <td><a href="/?run=${encodeURIComponent(h.id)}">open</a> · <a href="/runs/${encodeURIComponent(h.id)}/index.html" target="_blank">report</a></td></tr>`).join("")
+    || `<tr><td colspan="5" style="color:#888">No boards tested yet</td></tr>`;
+}
+init().catch(e => alert("Cannot reach the tester: " + e.message));
+</script>
+</body>
+</html>

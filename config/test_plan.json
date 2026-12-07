@@ -1,0 +1,53 @@
+{
+  "board": "CREST-03-OPT3-DISP-SC02C",
+  "notes": [
+    "Screens in the order the board's self-test shows them: dots -> alnum -> keys -> leds.",
+    "Each screen lists the 2 x 16 characters the LCD must show (shorter lines are padded with blanks, which must stay dark).",
+    "'*' in an expected line means 'any character'; '#' means the full-block character (all 40 dots lit).",
+    "alnum line 2 is '0123456780912345' because that is what the current firmware writes.",
+    "LED expectations: ON, OFF or ANY.  LED positions are in rectified-LCD coordinates (window = 1600 x 340)."
+  ],
+  "leds": [
+    {"key": "red",   "name": "red DC-BUS LED (LED2)", "colour": "red",   "x": -390, "y": -100, "radius": 40},
+    {"key": "green", "name": "green +5V LED (LED1)",  "colour": "green", "x": -362, "y": 397,  "radius": 40}
+  ],
+  "screens": [
+    {
+      "id": "dots",
+      "title": "All dots test",
+      "lines": ["################", "################"],
+      "leds": {"red": "ANY", "green": "ANY"}
+    },
+    {
+      "id": "alnum",
+      "title": "Alphanumeric test",
+      "lines": ["ABCDEFGHIJKLMNOP", "0123456780912345"],
+      "leds": {"red": "ANY", "green": "ANY"}
+    },
+    {
+      "id": "keys",
+      "title": "Keys test",
+      "lines": ["PRESS KEY1 :", "PRESS KEY2 :"],
+      "leds": {"red": "ANY", "green": "ANY"}
+    },
+    {
+      "id": "leds",
+      "title": "LED test",
+      "lines": ["ERROR LED :", "GRID LED  :"],
+      "leds": {"red": "ON", "green": "ON"}
+    }
+  ],
+  "identify_min_match": 0.5,
+  "confident_distance": 1,
+  "quality": {
+    "backlight_min": 100,
+    "contrast_min": 0.08,
+    "missing": 0.30,
+    "weak": 0.50,
+    "extra": 0.60,
+    "low_res_dot_px": 8.0,
+    "low_res_weak": 0.40,
+    "dark_spot": 2.2,
+    "dark_spot_dots": 2
+  }
+}
