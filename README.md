@@ -17,7 +17,7 @@ The screens are listed in self-test order:
 |---|---|---|
 | `dots` | all 32 cells full block | every one of the 1280 dots glows |
 | `alnum` | `ABCDEFGHIJKLMNOP` / `0123456780912345` | every character and every dot |
-| `keys` | `PRESS KEY1 :` / `PRESS KEY2 :` | the text, and the rest of the line must stay dark |
+| `keys` | `PRESS KEY1 :  P` / `PRESS KEY2 :  P` (both keys pressed) | the text, the `P` in column 15 of both lines (missing `P` = key not registered → FAIL), and the rest of the line must stay dark |
 | `leds` | `ERROR LED :` / `GRID LED  :` | the text, the red DC-BUS LED is **ON**, the green +5V LED is **ON** |
 
 Every image is also checked for:
@@ -120,7 +120,7 @@ script can act on it directly.
 ```
 PASS  1796277486255.jpg  dots    PASS  1796277486259.jpg  dots    PASS  1796277486265.jpg  dots
 PASS  1796277486270.jpg  leds    (red=ON, green=ON)
-PASS  1796277486274.jpg  keys
+PASS  keys_press_P.jpg   keys    (both keys pressed: P P)
 PASS  1796277486284.jpg  alnum
 PASS  1796277486289.jpg  alnum   (motion-blurred photo, still read correctly)
 Screens: dots=PASS  alnum=PASS  keys=PASS  leds=PASS      BOARD VERDICT: PASS

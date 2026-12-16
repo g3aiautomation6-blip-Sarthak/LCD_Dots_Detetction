@@ -27,7 +27,7 @@
     {
       "id": "keys",
       "title": "Keys test",
-      "lines": ["PRESS KEY1 :", "PRESS KEY2 :"],
+      "lines": ["PRESS KEY1 :  P", "PRESS KEY2 :  P"],
       "leds": {"red": "ANY", "green": "ANY"}
     },
     {

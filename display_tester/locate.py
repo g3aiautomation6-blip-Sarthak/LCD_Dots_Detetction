@@ -41,30 +41,39 @@ def locate_lcd(img):
     h, w = img.shape[:2]
     v = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)[:, :, 2]
     v = cv2.GaussianBlur(v, (5, 5), 0)
-    _, mask = cv2.threshold(v, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    otsu, _ = cv2.threshold(v, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
     k = max(5, int(min(h, w) * 0.015)) | 1
-    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((k, k), np.uint8))
-    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    best, best_score = None, 0.0
-    for c in contours:
-        area = cv2.contourArea(c)
-        if area < 0.02 * h * w:
-            continue
-        (_, _), (rw, rh), _ = cv2.minAreaRect(c)
-        if min(rw, rh) == 0:
-            continue
-        aspect = max(rw, rh) / min(rw, rh)
-        fill = area / (rw * rh)
-        if not (3.0 <= aspect <= 6.5) or fill < 0.85:
-            continue
-        score = area * fill
-        if score > best_score:
-            best, best_score = c, score
+    m = 2
+
+    def touches(c):
+        x, y, bw, bh = cv2.boundingRect(c)
+        return x <= m or y <= m or x + bw >= w - m or y + bh >= h - m
+
+    # Otsu alone fails on dark photos (the LCD merges with the board and bezel) and on photos
+    # with a bright wall behind the board (an LCD-shaped bright band at the photo edge).
+    # Try several levels between Otsu and white; prefer a window that is fully inside the photo.
+    best, best_score, best_edge = None, 0.0, True
+    for t in sorted({int(otsu + (250 - otsu) * f) for f in (0.0, 0.2, 0.4, 0.6)}):
+        mask = cv2.morphologyEx((v > t).astype(np.uint8) * 255, cv2.MORPH_CLOSE, np.ones((k, k), np.uint8))
+        contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        for c in contours:
+            area = cv2.contourArea(c)
+            if area < 0.02 * h * w:
+                continue
+            (_, _), (rw, rh), _ = cv2.minAreaRect(c)
+            if min(rw, rh) == 0:
+                continue
+            aspect = max(rw, rh) / min(rw, rh)
+            fill = area / (rw * rh)
+            if not (3.0 <= aspect <= 6.5) or fill < 0.85:
+                continue
+            edge = touches(c)
+            score = area * fill
+            if (best_edge and not edge) or (edge == best_edge and score > best_score):
+                best, best_score, best_edge = c, score, edge
     if best is None:
         raise LcdNotFound("no back-lit 16x2 LCD window found in image")
-    x, y, bw, bh = cv2.boundingRect(best)
-    m = 2
-    touches_edge = x <= m or y <= m or x + bw >= w - m or y + bh >= h - m
+    touches_edge = best_edge
     # A whole LCD glass is ~4.7-4.9 : 1.  Touching the photo edge only matters when the box is
     # clearly shorter than that (part of the window is missing); a glass margin that just
     # reaches the edge, with every character box still in view, is fine.

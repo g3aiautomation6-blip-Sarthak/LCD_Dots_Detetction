@@ -29,7 +29,8 @@ EXPECTED = {
     "1796277486259": ("dots", "PASS", [B * 16, B * 16]),
     "1796277486265": ("dots", "PASS", [B * 16, B * 16]),
     "1796277486270": ("leds", "PASS", ["ERROR LED :     ", "GRID LED  :     "]),
-    "1796277486274": ("keys", "PASS", ["PRESS KEY1 :    ", "PRESS KEY2 :    "]),
+    # both keys pressed: the firmware shows 'P' in column 15 of each line
+    "keys_press_P": ("keys", "PASS", ["PRESS KEY1 :  P ", "PRESS KEY2 :  P "]),
     # the firmware writes ...78 0 9 12345 (9 and 0 swapped) - that is the expected text
     "1796277486284": ("alnum", "PASS", ["ABCDEFGHIJKLMNOP", "0123456780912345"]),
     # motion-blurred (double image) photo: the second, template-guided pass still reads it
@@ -73,7 +74,7 @@ def test_wrong_characters_are_pinpointed():
 
 def test_leds():
     on = {l["key"]: l["state"] for l in result("1796277486270").leds}
-    off = {l["key"]: l["state"] for l in result("1796277486274").leds}
+    off = {l["key"]: l["state"] for l in result("1796277486255").leds}
     assert on == {"red": "ON", "green": "ON"}
     assert off == {"red": "OFF", "green": "OFF"}
     cut = {l["key"]: l["state"] for l in result("1796277486284").leds}
@@ -167,11 +168,11 @@ def test_half_glowing_cell_detected():
 
 
 def test_extra_dot_detected():
-    # light a dot inside the blank area after "PRESS KEY1 :"
-    img = load("1796277486274").copy()
+    # light a dot in the blank cell between "PRESS KEY1 :" and the 'P' (row 1, col 14)
+    img = load("keys_press_P").copy()
     win = locate_lcd(img)
     lat = fit_lattice(contrast_map(win.warped))
-    x, y = lat.dot_centres()[0, 14, 3, 2]
+    x, y = lat.dot_centres()[0, 13, 3, 2]
     dx, _ = lat.dot_pitch
     pts = np.array([[x - dx * .42, y - dx * .48], [x + dx * .42, y - dx * .48],
                     [x + dx * .42, y + dx * .48], [x - dx * .42, y + dx * .48]], np.float32)
@@ -179,7 +180,7 @@ def test_extra_dot_detected():
     cv2.fillConvexPoly(img, win.to_source(pts).astype(np.int32), lit)
     r = inspect_image(img, PLAN, source="extra-dot")
     assert r.verdict == "FAIL", r.reasons
-    assert any(i.row == 0 and i.col == 14 and i.extra_dots >= 1 for i in r.cell_issues), r.reasons
+    assert any(i.row == 0 and i.col == 13 and i.extra_dots >= 1 for i in r.cell_issues), r.reasons
 
 
 def test_dark_spot_detected():
@@ -197,6 +198,15 @@ def test_dark_spot_detected():
     assert r.verdict == "FAIL", r.reasons
     hit = {(i.row, i.col) for i in r.cell_issues if i.dark_dots}
     assert hit == {(1, 7)}, (hit, r.reasons)
+
+
+def test_key_not_pressed_detected():
+    # the keys screen without the 'P' (key not registered) must fail at column 15 of both lines
+    img = cv2.imread(str(ROOT / "tests" / "fixtures" / "keys_without_P.jpg"))
+    r = inspect_image(img, PLAN, source="keys-without-P")
+    assert r.screen_id == "keys" and r.verdict == "FAIL", (r.screen_id, r.verdict, r.reasons)
+    bad = {(i.row, i.col, i.kind) for i in r.cell_issues}
+    assert bad == {(0, 14, "char_missing"), (1, 14, "char_missing")}, bad
 
 
 def test_no_display():
