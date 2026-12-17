@@ -13,6 +13,13 @@
   ],
   "screens": [
     {
+      "id": "spots",
+      "title": "Screen OFF: black spot check",
+      "kind": "spots",
+      "lines": ["", ""],
+      "leds": {"red": "ANY", "green": "ANY"}
+    },
+    {
       "id": "dots",
       "title": "All dots test",
       "lines": ["################", "################"],
@@ -48,6 +55,9 @@
     "low_res_dot_px": 8.0,
     "low_res_weak": 0.40,
     "dark_spot": 2.2,
-    "dark_spot_dots": 2
+    "dark_spot_dots": 2,
+    "spot_rel": 0.15,
+    "spot_min_diff": 18,
+    "spot_min_area": 40
   }
 }

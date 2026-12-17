@@ -48,7 +48,14 @@ def annotate(res, img):
     _put(banner, Path(res.source).name, (W - 520, 58), 0.9, (255, 255, 255), 2)
 
     win, lat, rd = res._window, res._lattice, res._reading
-    if win is not None:
+    if win is not None and lat is None:
+        # screen-off spot check: no character grid, ring every spot found on the glass
+        lcd = win.warped.copy()
+        for s in res.spots:
+            r = int(max(22, np.sqrt(s["area"]) * 1.6))
+            cv2.circle(lcd, (int(s["x"]), int(s["y"])), r, (0, 0, 255), 4)
+            _put(lcd, s["where"], (int(s["x"]) + r + 6, int(s["y"]) + 8), 0.8, (0, 0, 255), 2)
+    elif win is not None:
         lcd = win.warped.copy()
         issues = {(i.row, i.col): i.kind for i in res.cell_issues}
         for r in range(ROWS):
@@ -99,7 +106,14 @@ def annotate(res, img):
                                                                  cv2.BORDER_CONSTANT, value=(40, 40, 40))
     panel = np.full((600, 800, 3), 250, np.uint8)
     y = 40
-    _put(panel, "LCD reads:", (20, y), 0.8, (0, 0, 0), 2)
+    if win is not None and lat is None:
+        _put(panel, "Display OFF: glass checked for black spots", (20, y), 0.8, (0, 0, 0), 2)
+        y += 40
+        _put(panel, f"{len(res.spots)} spot(s) found", (20, y), 0.75,
+             (0, 0, 200) if res.spots else (0, 120, 0), 2)
+        y += 10
+    else:
+        _put(panel, "LCD reads:", (20, y), 0.8, (0, 0, 0), 2)
     for ln in res.lines:
         y += 36
         _put_mono(panel, "|" + _txt(ln) + "|", (30, y), (20, 20, 20))
@@ -110,7 +124,11 @@ def annotate(res, img):
             y += 36
             _put_mono(panel, "|" + _txt(ln) + "|", (30, y), (90, 90, 90))
     y += 40
-    _put(panel, f"backlight {res.backlight:.0f}   dot contrast {res.lit_contrast:.3f}", (20, y), 0.65, (60, 60, 60), 1)
+    if lat is None and win is not None:
+        _put(panel, f"glass grey level {res.backlight:.0f}", (20, y), 0.65, (60, 60, 60), 1)
+    else:
+        _put(panel, f"backlight {res.backlight:.0f}   dot contrast {res.lit_contrast:.3f}", (20, y), 0.65,
+             (60, 60, 60), 1)
     y += 34
     for led in res.leds:
         good = led["expected"] in ("ANY", led["state"])

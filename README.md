@@ -15,6 +15,7 @@ The screens are listed in self-test order:
 
 | Screen | Board shows | What is checked |
 |---|---|---|
+| `spots` | display **switched OFF** (no backlight, no characters) | no black spot anywhere on the glass (ink, dirt under the polariser, pressure mark); each spot is ringed and its position given, e.g. `left of row 1` or `at row 2 col 5` |
 | `dots` | all 32 cells full block | every one of the 1280 dots glows |
 | `alnum` | `ABCDEFGHIJKLMNOP` / `0123456780912345` | every character and every dot |
 | `keys` | `PRESS KEY1 :  P` / `PRESS KEY2 :  P` (both keys pressed) | the text, the `P` in column 15 of both lines (missing `P` = key not registered → FAIL), and the rest of the line must stay dark |
@@ -41,7 +42,36 @@ pip install -r requirements.txt
 
 You need Python 3.9+. The dependencies are OpenCV, NumPy and Flask (Flask is only for the web app). There is no ML model and no training.
 
-## Web app: test one board from 4 photos
+## Ready-to-run program (Windows PC and Raspberry Pi)
+
+The tester can be packaged as one program, `DisplayTester`, that needs no Python on the test
+station. A build only runs on the kind of computer it was made on, so build it once on each:
+
+| | Build (once) | Result |
+|---|---|---|
+| Windows PC | double-click `build_windows.bat` | `dist\DisplayTester\DisplayTester.exe` |
+| Raspberry Pi (64-bit Raspberry Pi OS) | `chmod +x build_pi.sh && ./build_pi.sh` on the Pi | `dist/DisplayTester/DisplayTester` |
+
+Copy the whole `dist/DisplayTester` folder to the station. Then:
+
+```
+DisplayTester                      web app, opens the browser
+DisplayTester --no-browser         web app only (headless Pi: open http://<pi-ip>:5000 from another computer)
+DisplayTester inspect <photos>     command-line inspection (same options as inspect_board.py)
+DisplayTester camera [--list]      camera setup with live preview
+```
+
+On first start the program creates `config/test_plan.json` next to itself; edit that copy to
+change limits or screens. Boards tested in the web app are saved in `runs/` beside the program.
+
+Camera setup keys (both systems): `A` auto exposure on/off, `[` `]` exposure down/up, `P` save
+photo, `Q` quit, and on Windows `S` opens the driver dialog. On the Pi, other camera settings
+are also available with `v4l2-ctl -d /dev/video0 --list-ctrls`.
+
+From source on the Pi, without building: `python3 -m venv .venv && .venv/bin/pip install -r
+requirements.txt`, then `./start_tester.sh`.
+
+## Web app: test one board from 5 photos
 
 ```
 start_tester.bat                 (double-click)   or   python webapp/app.py
@@ -51,11 +81,11 @@ This opens **http://localhost:5000**. To use a phone on the same Wi-Fi, open the
 server prints, e.g. `http://192.168.1.20:5000`.
 
 1. Type the board serial number (optional).
-2. Give the 4 photos, in any of these ways:
+2. Give the 5 photos (the first with the display switched off), in any of these ways:
    * **Capture set with camera:** live camera preview. Press the shutter or Space for each
-     step; it moves on to the next step by itself and closes after the 4th.
+     step; it moves on to the next step by itself and closes after the last.
    * **Camera / Upload** on a single step.
-   * **Upload all 4 photos** at once. Each photo is recognised and put into the right step.
+   * **Upload all photos** at once. Each photo is recognised and put into the right step.
    * Drag and drop files onto a step.
 3. Each photo is inspected as soon as it arrives (about 3–5 s). The step shows
    PASS / FAIL / RETAKE, what the LCD reads, the LED states, the findings, and the annotated

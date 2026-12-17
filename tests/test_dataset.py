@@ -81,11 +81,43 @@ def test_leds():
     assert cut == {"red": "NOT_VISIBLE", "green": "NOT_VISIBLE"}
 
 
+SPOT_PHOTOS = sorted((DATA / "blank_spots").glob("spot_*.jpg"))
+
+
+def _clean_glass():
+    """spot_1 with its black spot painted out: the same glass without the defect."""
+    img = cv2.imread(str(SPOT_PHOTOS[0]))
+    r = inspect_image(img, PLAN, source="spot_1")
+    s = r.spots[0]
+    pt = r._window.to_source([[s["x"], s["y"]]])[0]
+    mask = np.zeros(img.shape[:2], np.uint8)
+    cv2.circle(mask, (int(pt[0]), int(pt[1])), 9, 255, -1)
+    return cv2.inpaint(img, mask, 7, cv2.INPAINT_TELEA)
+
+
 def test_board_sequence_verdict():
-    results = [result(s) for s in EXPECTED]
+    results = [result(s) for s in EXPECTED] + [inspect_image(_clean_glass(), PLAN, source="clean-glass")]
     board, per_screen = sequence_verdict(PLAN, results)
-    assert per_screen == {"dots": "PASS", "alnum": "PASS", "keys": "PASS", "leds": "PASS"}
+    assert per_screen == {"spots": "PASS", "dots": "PASS", "alnum": "PASS", "keys": "PASS", "leds": "PASS"}
     assert board == "PASS"
+
+
+def test_black_spot_on_unlit_glass_detected():
+    assert len(SPOT_PHOTOS) == 4
+    for p in SPOT_PHOTOS:
+        r = inspect_image(cv2.imread(str(p)), PLAN, source=p.name)     # auto: recognised as the screen-off step
+        assert r.screen_id == "spots" and r.verdict == "FAIL", (p.name, r.screen_id, r.verdict, r.reasons)
+        assert len(r.spots) == 1 and r.spots[0]["where"] == "left of row 1", (p.name, r.spots)
+
+
+def test_clean_unlit_glass_passes():
+    r = inspect_image(_clean_glass(), PLAN, source="clean-glass", screen_id="spots")
+    assert r.verdict == "PASS", r.reasons
+
+
+def test_display_on_during_spot_check_is_retake():
+    r = inspect_image(load("1796277486255"), PLAN, source="lit-on-spot-step", screen_id="spots")
+    assert r.verdict == "RETAKE", (r.verdict, r.reasons)
 
 
 # ---------------------------------------------------------------- fault injection

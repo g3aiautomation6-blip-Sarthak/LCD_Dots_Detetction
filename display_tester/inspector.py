@@ -9,9 +9,10 @@ import numpy as np
 from . import font
 from .grid import fit_lattice, fit_rows_to_template, refine_with_template
 from .leds import read_leds
-from .locate import WARP_W, LcdCutOff, LcdNotFound, contrast_map, locate_lcd
+from .locate import WARP_W, LcdCutOff, LcdNotFound, contrast_map, locate_lcd, locate_unlit_lcd
 from .plan import TestPlan, check_screen, identify, led_issues, match_score, template
 from .reader import read_lcd
+from .spots import find_spots
 
 PASS, FAIL, RETAKE = "PASS", "FAIL", "RETAKE"
 MAX_UNREADABLE_FOR_VERDICT = 3   # this many unreadable cells -> RETAKE instead of FAIL
@@ -33,6 +34,7 @@ class InspectionResult:
     lit_contrast: float = 0.0       # median contrast of the dots that should glow
     detected_screen: str = ""       # screen recognised in the photo (when the screen was forced)
     dot_px: float = 0.0             # size of one LCD dot in camera pixels (resolution check)
+    spots: list = field(default_factory=list)   # screen-off check: black spots on the glass
     seconds: float = 0.0
     # heavy objects for drawing; not serialised
     _window: object = None
@@ -93,6 +95,43 @@ def fix_dot_slip(warped, lattice, reading):
     return read_lcd(warped, lattice) if moved else reading
 
 
+MAX_SPOTS_WHEN_OFF = 30    # more dark blobs than this on "unlit" glass means characters are showing
+
+
+def inspect_spots(img, plan, screen, res, t0):
+    """Screen-off step: the display must be dark (no backlight, no characters) and the glass
+    must have no black spots."""
+    res.screen_id, res.screen_title, res.screen_match = screen.id, screen.title, 1.0
+    try:
+        win = locate_unlit_lcd(img)
+    except LcdNotFound:
+        try:
+            locate_lcd(img)
+            res.reasons.append("the display is ON: switch it off for the spot check, then retake")
+        except LcdNotFound:
+            res.reasons.append("LCD glass not found: keep the whole LCD and its black frame in view")
+        res.seconds = round(time.perf_counter() - t0, 2)
+        return res
+    q = plan.quality
+    spots, level = find_spots(win.warped, q.spot_rel, q.spot_min_diff, q.spot_min_area)
+    res._window = win
+    res.backlight = round(level, 1)
+    res.leds = [dict(key=l.key, name=l.name, state=l.state, lit_fraction=round(float(l.lit_fraction), 3),
+                     hue_ok=bool(l.hue_ok), expected="ANY",
+                     centre=[round(float(v), 1) for v in l.centre], radius=round(float(l.radius), 1))
+                for l in read_leds(img, win, plan.leds)]
+    if len(spots) > MAX_SPOTS_WHEN_OFF:
+        res.verdict = RETAKE
+        res.reasons.append("characters are showing on the glass: switch the display off for the spot check, "
+                           "then retake")
+    else:
+        res.spots = [asdict(s) for s in spots]
+        res.reasons = [s.describe() for s in spots]
+        res.verdict = FAIL if spots else PASS
+    res.seconds = round(time.perf_counter() - t0, 2)
+    return res
+
+
 def inspect_image(img, plan: TestPlan = None, source="frame", screen_id=None):
     """Inspect a BGR image. If screen_id is given the screen is not auto-identified."""
     t0 = time.perf_counter()
@@ -101,6 +140,9 @@ def inspect_image(img, plan: TestPlan = None, source="frame", screen_id=None):
     if img is None:
         res.reasons.append("image could not be read")
         return res
+    spot_screen = next((s for s in plan.screens if s.kind == "spots"), None)
+    if screen_id and plan.screen(screen_id).kind == "spots":
+        return inspect_spots(img, plan, plan.screen(screen_id), res, t0)
 
     try:
         win = locate_lcd(img)
@@ -109,6 +151,12 @@ def inspect_image(img, plan: TestPlan = None, source="frame", screen_id=None):
         res.seconds = time.perf_counter() - t0
         return res
     except LcdNotFound as e:
+        if not screen_id and spot_screen is not None:
+            try:                                   # display off: this is the spot-check photo
+                locate_unlit_lcd(img)
+                return inspect_spots(img, plan, spot_screen, res, t0)
+            except LcdNotFound:
+                pass
         res.reasons.append(f"{e} (backlight off, or board not in view)")
         res.seconds = time.perf_counter() - t0
         return res

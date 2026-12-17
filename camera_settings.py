@@ -1,17 +1,20 @@
-"""Open the webcam driver's own settings dialog (exposure, gain, focus, contrast ...)
-with a live preview, to set up a camera such as the Logitech C930e for the tester.
+"""Camera setup with a live preview: set exposure and focus once per camera for the tester.
+Works on Windows and on Linux / Raspberry Pi.
 
     python camera_settings.py            # camera 0
     python camera_settings.py 1          # another camera
     python camera_settings.py --list     # show which camera numbers give a picture
 
 Keys in the preview window:
-    S  open the driver settings dialog again
-    P  save a photo into "reference images"
-    Q  quit
+    A      auto exposure off / on
+    [  ]   exposure down / up (turns auto exposure off)
+    S      Windows: open the camera driver's settings dialog (focus, contrast, saturation ...)
+    P      save a photo into "reference images"
+    Q      quit
 
 The preview shows how much of the LCD is pure white.  Lower the exposure until the
-dots are clearly visible and the white share is close to 0 %.
+dots are clearly visible and the badge says "LCD exposure OK".
+On Linux, other camera settings can also be changed with:  v4l2-ctl -d /dev/video0 --list-ctrls
 """
 
 import os
@@ -23,15 +26,34 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-ROOT = Path(__file__).resolve().parent
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from display_tester import paths  # noqa: E402
 from display_tester.locate import LcdNotFound, locate_lcd  # noqa: E402
+
+WINDOWS = sys.platform == "win32"
+# DirectShow on Windows (needed for the driver dialog), V4L2 on Linux / Raspberry Pi
+BACKEND = cv2.CAP_DSHOW if WINDOWS else (cv2.CAP_V4L2 if sys.platform.startswith("linux") else cv2.CAP_ANY)
+# value of CAP_PROP_AUTO_EXPOSURE for manual / auto exposure differs per backend
+AE_MANUAL, AE_AUTO = (0.25, 0.75) if WINDOWS else (1, 3)
+
+
+def set_auto_exposure(cap, on):
+    cap.set(cv2.CAP_PROP_AUTO_EXPOSURE, AE_AUTO if on else AE_MANUAL)
+
+
+def step_exposure(cap, up):
+    """DirectShow exposure is log2(seconds) (e.g. -6 = 1/64 s): step by 1.  V4L2 exposure is in
+    units of 100 us: step by a factor 1.4."""
+    set_auto_exposure(cap, False)
+    e = cap.get(cv2.CAP_PROP_EXPOSURE)
+    new = e + (1 if up else -1) if WINDOWS else max(1.0, round(e * (1.4 if up else 1 / 1.4)))
+    cap.set(cv2.CAP_PROP_EXPOSURE, new)
+    return cap.get(cv2.CAP_PROP_EXPOSURE)
 
 
 def open_camera(index, width=1920, height=1080):
-    """Open a camera through DirectShow (needed for the driver dialog) in MJPG mode
-    (full frame rate at 1080p).  The size must be set BEFORE the MJPG format: in the
-    other order the C930e delivers only black frames."""
+    """Open a camera in MJPG mode (full frame rate at 1080p).  The size must be set BEFORE
+    the MJPG format: in the other order the C930e delivers only black frames on Windows."""
     print(f"opening camera {index} ...", flush=True)
     done = threading.Event()
 
@@ -42,7 +64,7 @@ def open_camera(index, width=1920, height=1080):
             os._exit(2)
 
     threading.Thread(target=watchdog, daemon=True).start()
-    cap = cv2.VideoCapture(index, cv2.CAP_DSHOW)
+    cap = cv2.VideoCapture(index, BACKEND)
     if not cap.isOpened():
         done.set()
         return None, None
@@ -74,24 +96,28 @@ def list_cameras():
         cap.release()
 
 
-def main():
-    if "--list" in sys.argv:
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if "--list" in argv:
         list_cameras()
         return 0
-    index = int(sys.argv[1]) if len(sys.argv) > 1 else 0
+    index = int(argv[0]) if argv else 0
     cap, first = open_camera(index)
     if cap is None:
-        print(f"camera {index} could not be opened. Run:  python camera_settings.py --list")
+        print(f"camera {index} could not be opened. Run:  camera_settings --list")
         return 1
     if first is None or first.mean() <= 3:
-        print(f"camera {index} gives black frames. Close the web tester / Windows Camera app "
-              "(only one program can use the camera), or try another number:  python camera_settings.py --list")
+        print(f"camera {index} gives black frames. Close the web tester / other camera programs "
+              "(only one program can use the camera), or try another number:  camera_settings --list")
     else:
         print(f"camera {index}: {first.shape[1]}x{first.shape[0]}")
-    print("opening the camera settings dialog (it may appear behind other windows) ...", flush=True)
-    cap.set(cv2.CAP_PROP_SETTINGS, 1)                  # opens the driver settings dialog
-    out_dir = ROOT / "reference images"
-    print("S = settings dialog   P = save photo   Q = quit")
+    if WINDOWS:
+        print("opening the camera settings dialog (it may appear behind other windows) ...", flush=True)
+        cap.set(cv2.CAP_PROP_SETTINGS, 1)              # opens the driver settings dialog
+    out_dir = paths.REFERENCE_IMAGES
+    print("A = auto exposure on/off   [ ] = exposure down/up   P = save photo   Q = quit"
+          + ("   S = settings dialog" if WINDOWS else ""))
+    auto_on = True
 
     while True:
         ok, frame = cap.read()
@@ -128,8 +154,15 @@ def main():
         k = cv2.waitKey(1) & 0xFF
         if k in (ord("q"), 27):
             break
-        if k == ord("s"):
+        if k == ord("s") and WINDOWS:
             cap.set(cv2.CAP_PROP_SETTINGS, 1)
+        if k == ord("a"):
+            auto_on = not auto_on
+            set_auto_exposure(cap, auto_on)
+            print("auto exposure", "ON" if auto_on else "OFF (manual)")
+        if k in (ord("["), ord("]")):
+            auto_on = False
+            print(f"exposure = {step_exposure(cap, k == ord(']')):g}")
         if k == ord("p"):
             out_dir.mkdir(exist_ok=True)
             f = out_dir / f"cam{index}_{datetime.now():%Y%m%d_%H%M%S}.jpg"

@@ -29,3 +29,7 @@ desktop.ini
 
 # --- Office lock files ---
 ~$*
+
+# --- PyInstaller build output ---
+build/
+dist/

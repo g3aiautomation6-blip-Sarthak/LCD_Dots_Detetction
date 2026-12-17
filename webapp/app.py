@@ -1,8 +1,8 @@
 """Web app for the display board tester.
 
-One board = one set of 4 photos (dots, alnum, keys, leds).  Each photo can be taken
+One board = one set of 5 photos (spots with the display off, dots, alnum, keys, leds).  Each photo can be taken
 live with the browser camera or uploaded from the device; it is inspected as soon as
-it arrives and the board verdict updates when all 4 are in.
+it arrives and the board verdict updates when all steps are in.
 
 Run:   python webapp/app.py                  -> http://localhost:5000
        python webapp/app.py --https          -> https://<pc-ip>:5000 (live camera on phones)
@@ -23,18 +23,18 @@ import cv2
 import numpy as np
 from flask import Flask, abort, jsonify, render_template, request, send_from_directory
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from display_tester import paths  # noqa: E402
 from display_tester.inspector import inspect_image  # noqa: E402
 from display_tester.plan import TestPlan, sequence_verdict  # noqa: E402
 from display_tester.report import annotate, write_report  # noqa: E402
 
-RUNS = ROOT / "runs"
+RUNS = paths.RUNS
 MAX_SIDE = 2400            # phone photos are downscaled to about the size the tool was tuned on
 PLAN = TestPlan.load()
 
-app = Flask(__name__, template_folder="templates")
+app = Flask(__name__, template_folder=str(paths.TEMPLATES))
 app.config["MAX_CONTENT_LENGTH"] = 40 * 1024 * 1024
 
 _lock = threading.Lock()
@@ -106,7 +106,7 @@ def index():
 @app.get("/api/plan")
 def api_plan():
     return jsonify(board=PLAN.board, screens=[
-        dict(id=s.id, title=s.title, lines=[l.replace("#", "█") for l in s.lines], leds=s.leds)
+        dict(id=s.id, title=s.title, kind=s.kind, lines=[l.replace("#", "█") for l in s.lines], leds=s.leds)
         for s in PLAN.screens])
 
 
@@ -219,14 +219,15 @@ def _lan_ip():
         return "127.0.0.1"
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(description="Display board tester web app")
     ap.add_argument("--port", type=int, default=5000)
     ap.add_argument("--host", default="0.0.0.0", help="0.0.0.0 = reachable from phones on the same Wi-Fi")
     ap.add_argument("--https", action="store_true",
                     help="self-signed HTTPS so phone browsers allow the live camera (needs: pip install cryptography)")
-    a = ap.parse_args()
-    RUNS.mkdir(exist_ok=True)
+    ap.add_argument("--no-browser", action="store_true", help="do not open the page in a browser on start")
+    a = ap.parse_args(argv)
+    RUNS.mkdir(parents=True, exist_ok=True)
     ssl = None
     if a.https:
         try:
@@ -237,7 +238,11 @@ def main():
             return 1
     scheme = "https" if ssl else "http"
     print(f"\n  Display board tester running:\n    this PC : {scheme}://localhost:{a.port}\n"
-          f"    phone   : {scheme}://{_lan_ip()}:{a.port}   (same Wi-Fi)\n")
+          f"    phone   : {scheme}://{_lan_ip()}:{a.port}   (same Wi-Fi)\n"
+          f"    files   : {paths.HOME}\n    close this window (or Ctrl+C) to stop\n")
+    if not a.no_browser:
+        import webbrowser
+        threading.Timer(1.5, lambda: webbrowser.open(f"{scheme}://localhost:{a.port}")).start()
     app.run(host=a.host, port=a.port, threaded=True, ssl_context=ssl, debug=False)
     return 0
 

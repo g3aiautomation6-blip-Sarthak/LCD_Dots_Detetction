@@ -123,7 +123,7 @@
   </div>
 
   <div id="banner">
-    <div><div class="verdict" id="bVerdict">WAITING</div><div class="sub" id="bSub">0 of 4 photos</div></div>
+    <div><div class="verdict" id="bVerdict">WAITING</div><div class="sub" id="bSub">0 photos tested</div></div>
     <div class="steps" id="bSteps"></div>
     <div class="actions">
       <a class="btn" id="reportLink" href="#" target="_blank" style="display:none">📄 Report</a>
@@ -132,7 +132,7 @@
 
   <div class="toolbar">
     <button class="primary" id="camAll">📷 Capture set with camera</button>
-    <label class="btn" for="multi">⬆ Upload all 4 photos</label>
+    <label class="btn" for="multi">⬆ Upload all photos</label>
     <input type="file" id="multi" accept="image/*" multiple hidden>
     <span class="hint">Photos uploaded together are sorted into the right steps automatically. You can also drop files on a step.</span>
   </div>
@@ -238,8 +238,10 @@ function renderSteps() {
       <div class="busy"><div><div class="spin"></div>Inspecting…</div></div>
       <div class="head"><div class="num">${i + 1}</div><div class="title">${esc(s.title)}</div>
         <span class="badge WAITING" id="badge-${s.id}">WAITING</span></div>
-      <div class="label">Board must show</div>
-      <div class="lcd exp">${esc(s.lines.join("\n"))}</div>
+      ${s.kind === "spots"
+        ? `<div class="label">Board must show</div><div class="lcd exp" style="background:#9aa39a;color:#4b524b">display OFF (no backlight)</div>
+           <div class="label">Checked</div><div>no black spots anywhere on the glass</div>`
+        : `<div class="label">Board must show</div><div class="lcd exp">${esc(s.lines.join("\n"))}</div>`}
       ${Object.entries(s.leds).some(([k, v]) => v !== "ANY") ? `<div class="label">LEDs</div><div class="leds">${
         Object.entries(s.leds).filter(([k, v]) => v !== "ANY").map(([k, v]) => `<span><i class="dot ${v} ${k}"></i>${k} must be ${v}</span>`).join("")}</div>` : ""}
       <div class="result" id="res-${s.id}"></div>
@@ -269,8 +271,9 @@ function fileChosen(input, screen) {
 }
 $("#multi").onchange = e => {
   const files = [...e.target.files];
-  if (files.length > 4) alert("Only one set of 4 photos per board: the first 4 are used.");
-  files.slice(0, 4).forEach(f => send(f, "auto"));
+  const n = PLAN.screens.length;
+  if (files.length > n) alert(`Only one set of ${n} photos per board: the first ${n} are used.`);
+  files.slice(0, n).forEach(f => send(f, "auto"));
   e.target.value = "";
 };
 
@@ -325,10 +328,14 @@ function renderResult(sid) {
   $(`#clear-${sid}`).style.display = r ? "" : "none";
   if (!r) { box.innerHTML = ""; badge.className = "badge WAITING"; badge.textContent = "WAITING"; return; }
   badge.className = "badge " + r.verdict; badge.textContent = r.verdict;
-  const findings = r.reasons.length ? r.reasons.map(m => `<li>${esc(m)}</li>`).join("") : `<li class="ok">All dots and characters glowing correctly</li>`;
+  const okMsg = PLAN.screens.find(s => s.id === sid).kind === "spots" ? "No black spots on the glass"
+                                                                      : "All dots and characters glowing correctly";
+  const findings = r.reasons.length ? r.reasons.map(m => `<li>${esc(m)}</li>`).join("") : `<li class="ok">${okMsg}</li>`;
   const leds = r.leds.map(l => `<span><i class="dot ${l.state} ${l.key}"></i>${esc(l.key)}: <b>${l.state}</b></span>`).join("");
   box.innerHTML = `
-    <div class="label">LCD reads</div><div class="lcd">${esc((r.lines.length ? r.lines : ["(LCD not found)"]).join("\n").replace(/#/g, "█"))}</div>
+    ${PLAN.screens.find(s => s.id === sid).kind === "spots"
+      ? `<div class="label">Spot check</div><div>${(r.spots || []).length} black spot(s) found</div>`
+      : `<div class="label">LCD reads</div><div class="lcd">${esc((r.lines.length ? r.lines : ["(LCD not found)"]).join("\n").replace(/#/g, "█"))}</div>`}
     <div class="label">Indicator LEDs</div><div class="leds">${leds || "–"}</div>
     <div class="label">Findings</div><ul>${findings}</ul>
     <img src="${r.annotated_url}" alt="annotated result" onclick="zoom(this.src)">`;

@@ -9,10 +9,10 @@ import numpy as np
 from . import font
 from .grid import COLS, DOTS_X, DOTS_Y, ROWS
 from .leds import LedSpec, NOT_VISIBLE
+from .paths import plan_path
 
 WILDCARD = "*"
 BLOCK_CODE = "#"
-DEFAULT_PLAN = Path(__file__).resolve().parent.parent / "config" / "test_plan.json"
 
 
 @dataclass
@@ -21,6 +21,7 @@ class Screen:
     title: str
     lines: list
     leds: dict
+    kind: str = "text"       # "text": characters are read and graded; "spots": display off, glass checked for black spots
 
     def expected(self, row, col):
         ch = self.lines[row][col] if col < len(self.lines[row]) else " "
@@ -44,6 +45,12 @@ class Quality:
     # dark_spot_dots or more dots above dark_spot x expected in one cell -> dark spot.
     dark_spot: float = 2.2
     dark_spot_dots: int = 2
+    # Screen-off spot check: a spot is a blob on the unlit glass darker than its surroundings by
+    # spot_rel (share of the local glass level) and spot_min_diff grey levels, at least
+    # spot_min_area pixels in the straightened 1600 x 340 glass (one LCD dot is about 170).
+    spot_rel: float = 0.15
+    spot_min_diff: float = 18
+    spot_min_area: int = 40
 
 
 @dataclass
@@ -57,13 +64,13 @@ class TestPlan:
 
     @classmethod
     def load(cls, path=None):
-        data = json.loads(Path(path or DEFAULT_PLAN).read_text(encoding="utf-8"))
+        data = json.loads(Path(path or plan_path()).read_text(encoding="utf-8"))
         screens = []
         for s in data["screens"]:
             lines = [ln.ljust(COLS)[:COLS] for ln in s["lines"]]
             if len(lines) != ROWS:
                 raise ValueError(f"screen {s['id']}: expected {ROWS} lines")
-            screens.append(Screen(s["id"], s.get("title", s["id"]), lines, s.get("leds", {})))
+            screens.append(Screen(s["id"], s.get("title", s["id"]), lines, s.get("leds", {}), s.get("kind", "text")))
         leds = [LedSpec(**d) for d in data["leds"]]
         return cls(data.get("board", ""), leds, screens,
                    data.get("identify_min_match", 0.5), data.get("confident_distance", 1),
@@ -135,7 +142,7 @@ def match_score(screen, reading):
 
 def identify(plan, reading):
     """Best-matching screen and its score."""
-    scored = [(match_score(s, reading), s) for s in plan.screens]
+    scored = [(match_score(s, reading), s) for s in plan.screens if s.kind == "text"]
     score, screen = max(scored, key=lambda t: t[0])
     return screen, score
 
