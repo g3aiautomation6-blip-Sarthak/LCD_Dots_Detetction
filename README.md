@@ -19,7 +19,7 @@ The screens are listed in self-test order:
 | `dots` | all 32 cells full block | every one of the 1280 dots glows |
 | `alnum` | `ABCDEFGHIJKLMNOP` / `0123456780912345` | every character and every dot |
 | `keys` | `PRESS KEY1 :  P` / `PRESS KEY2 :  P` (both keys pressed) | the text, the `P` in column 15 of both lines (missing `P` = key not registered → FAIL), and the rest of the line must stay dark |
-| `leds` | `ERROR LED :` / `GRID LED  :` | the text, the red DC-BUS LED is **ON**, the green +5V LED is **ON** |
+| `leds` | `ERROR LED :` / `GRID LED  :` | the text; both LEDs **ON** with the right colour in the right place: **red on top, green below**. A swapped, wrong-colour or unlit LED gives FAIL; a black & white photo gives RETAKE (colour cannot be checked) |
 
 Every image is also checked for:
 
@@ -179,7 +179,7 @@ That case is in the tests.
 | `grid.py` | fits the dot lattice in three stages: a global affine search, then per-row refinement, then per-cell sub-dot offsets. It scores contrast on dot centres minus contrast in the gaps between cells, which are never lit. The search window is under half a cell, so a column can never slip. Once the screen is identified, a second pass aligns each cell to its expected glyph (shift of at most half a dot, so one glyph cannot be turned into another), and the cells are read again. |
 | `reader.py` | each dot's contrast is measured against backlight interpolated from the gaps on all four sides of its cell, which cancels uneven backlight and glare. A per-cell decision follows: blank, all lit, or Otsu split. Then nearest glyph by Hamming distance. |
 | `font.py` | HD44780 A00 5 × 8 glyphs (ASCII + full block) |
-| `leds.py` | share of saturated pixels in the LED disc → ON/OFF, glow hue checked, NOT_VISIBLE if out of frame |
+| `leds.py` | share of saturated pixels in the LED disc → ON/OFF, glow colour read as red / green / unclear (swap detection), NOT_VISIBLE if out of frame |
 | `plan.py` | screen identification. Each dot is graded against the expected contrast from healthy neighbouring cells at the same dot row: not glowing, half glowing or extra lit. |
 | `inspector.py` | ties it together and sets the verdict. Three or more unreadable cells → RETAKE, never a false FAIL from a bad photo. |
 | `report.py` | annotated image, HTML, JSON, CSV |
@@ -200,6 +200,8 @@ The tests cover two things:
   * a broken character segment is caught
   * the two cells that differ from the textbook digit string are pinpointed
   * a red LED forced off gives FAIL
+  * swapped LEDs (green on top, red below) and a red LED in the green place give FAIL
+  * a black & white LED photo gives RETAKE
   * a blank frame gives RETAKE
 
 ## Relation to `lcd_inspect.py`

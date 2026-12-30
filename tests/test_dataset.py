@@ -76,6 +76,8 @@ def test_leds():
     on = {l["key"]: l["state"] for l in result("1796277486270").leds}
     off = {l["key"]: l["state"] for l in result("1796277486255").leds}
     assert on == {"red": "ON", "green": "ON"}
+    colours = {l["key"]: l["colour"] for l in result("1796277486270").leds}
+    assert colours == {"red": "red", "green": "green"}, colours
     assert off == {"red": "OFF", "green": "OFF"}
     cut = {l["key"]: l["state"] for l in result("1796277486284").leds}
     assert cut == {"red": "NOT_VISIBLE", "green": "NOT_VISIBLE"}
@@ -166,6 +168,47 @@ def test_led_stuck_off_detected():
     r = inspect_image(img, PLAN, source="red-off")
     assert r.verdict == "FAIL"
     assert any("red" in m and "OFF" in m for m in r.reasons), r.reasons
+
+
+def _led_patch(led, r):
+    cx, cy = int(led["centre"][0]), int(led["centre"][1])
+    return (slice(cy - r, cy + r), slice(cx - r, cx + r))
+
+
+def _led_photo(change):
+    """LED-screen photo with the area around the LEDs changed: 'swap' exchanges the two LEDs,
+    'both_red' puts the red LED in the green LED's place as well."""
+    img = load("1796277486270").copy()
+    leds = {l["key"]: l for l in result("1796277486270").leds}
+    r = int(2.0 * max(leds["red"]["radius"], leds["green"]["radius"]))
+    red, green = _led_patch(leds["red"], r), _led_patch(leds["green"], r)
+    r_img, g_img = img[red].copy(), img[green].copy()
+    img[green] = r_img
+    if change == "swap":
+        img[red] = g_img
+    return img
+
+
+def test_leds_swapped_detected():
+    r = inspect_image(_led_photo("swap"), PLAN, source="leds-swapped")
+    assert r.verdict == "FAIL", r.reasons
+    seen = {l["key"]: (l["state"], l["colour"]) for l in r.leds}
+    assert seen == {"red": ("ON", "green"), "green": ("ON", "red")}, seen
+    assert any(m.startswith("LEDs swapped: top LED glows green") for m in r.reasons), r.reasons
+
+
+def test_wrong_led_colour_detected():
+    r = inspect_image(_led_photo("both_red"), PLAN, source="both-red")
+    assert r.verdict == "FAIL", r.reasons
+    assert any("bottom" in m and "glows red, expected green" in m for m in r.reasons), r.reasons
+    assert not any("swapped" in m for m in r.reasons), r.reasons
+
+
+def test_led_colours_need_a_colour_photo():
+    grey = cv2.cvtColor(cv2.cvtColor(load("1796277486270"), cv2.COLOR_BGR2GRAY), cv2.COLOR_GRAY2BGR)
+    r = inspect_image(grey, PLAN, source="leds-grey")
+    assert r.verdict == "RETAKE", (r.verdict, r.reasons)
+    assert any("black & white" in m for m in r.reasons), r.reasons
 
 
 def _dim_dots(img, cells_dots, keep=0.45):

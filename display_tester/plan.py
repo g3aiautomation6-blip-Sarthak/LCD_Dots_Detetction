@@ -290,20 +290,55 @@ def check_screen(plan, screen, reading, match, dot_px=None):
 DECISIVE_FRACTION = 0.80
 
 
+def led_positions(specs):
+    """'top' / 'bottom' (by height on the board) when there are two LEDs, else ''."""
+    if len(specs) != 2:
+        return {sp.key: "" for sp in specs}
+    hi, lo = sorted(specs, key=lambda sp: sp.y)
+    return {hi.key: "top", lo.key: "bottom"}
+
+
 def led_issues(screen, led_readings, plan):
-    """List of (severity, message) for the indicator LEDs."""
+    """List of (severity, message) for the indicator LEDs.
+
+    Each LED is read at its own place on the board, so a lit LED must also show its own
+    colour there: red on top, green below.  Two LEDs showing each other's colour are
+    reported as swapped."""
     out = []
     spec_by_key = {s.key: s for s in plan.leds}
+    pos = led_positions(plan.leds)
+    wrong, no_colour = [], False
     for rd in led_readings:
         want = str(screen.leds.get(rd.key, "ANY")).upper()
         if want == "ANY":
             continue
+        sp = spec_by_key[rd.key]
+        name, where = rd.name, ""
+        if pos.get(rd.key):
+            name = f"{name[:-1]}, {pos[rd.key]})" if name.endswith(")") else f"{name} ({pos[rd.key]})"
         if rd.state == NOT_VISIBLE:
-            out.append(("RETAKE", f"{rd.name}: not in the photo, cannot verify (expected {want})"))
+            out.append(("RETAKE", f"{name}: not in the photo, cannot verify (expected {want})"))
         elif rd.state != want:
-            out.append(("FAIL", f"{rd.name}: is {rd.state}, expected {want}"))
-        elif rd.state == "ON" and not rd.hue_ok:
-            out.append(("FAIL", f"{rd.name}: lit but colour is not {spec_by_key[rd.key].colour}"))
+            out.append(("FAIL", f"{name}: is {rd.state}, expected {want}"))
+        elif rd.state == "ON" and sp.colour != "any":
+            if rd.colour == "":
+                no_colour = True
+            elif rd.colour == "unclear":
+                out.append(("FAIL", f"{name}: lit but the colour is not clearly {sp.colour}"))
+            elif rd.colour != sp.colour:
+                wrong.append((rd, sp, name))
+    expected = {sp.colour for _, sp, _ in wrong}
+    if len(wrong) >= 2 and {rd.colour for rd, _, _ in wrong} == expected:
+        seen = ", ".join(f"{pos.get(rd.key) or rd.name} LED glows {rd.colour}" for rd, _, _ in wrong)
+        want = ", ".join(f"{sp.colour} {pos.get(sp.key) or 'at ' + sp.name}".replace("top", "on top")
+                         .replace("bottom", "below") for _, sp, _ in wrong)
+        out.append(("FAIL", f"LEDs swapped: {seen} (expected {want})"))
+    else:
+        for rd, sp, name in wrong:
+            out.append(("FAIL", f"{name}: glows {rd.colour}, expected {sp.colour}"))
+    if no_colour:
+        out.append(("RETAKE", "photo is black & white: the LED colours cannot be checked (red on top, green "
+                              "below). Turn the camera saturation up and retake"))
     return out
 
 

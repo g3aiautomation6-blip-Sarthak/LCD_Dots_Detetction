@@ -117,7 +117,7 @@ def inspect_spots(img, plan, screen, res, t0):
     res._window = win
     res.backlight = round(level, 1)
     res.leds = [dict(key=l.key, name=l.name, state=l.state, lit_fraction=round(float(l.lit_fraction), 3),
-                     hue_ok=bool(l.hue_ok), expected="ANY",
+                     hue_ok=bool(l.hue_ok), colour=l.colour, expected="ANY",
                      centre=[round(float(v), 1) for v in l.centre], radius=round(float(l.radius), 1))
                 for l in read_leds(img, win, plan.leds)]
     if len(spots) > MAX_SPOTS_WHEN_OFF:
@@ -196,7 +196,7 @@ def inspect_image(img, plan: TestPlan = None, source="frame", screen_id=None):
 
     leds = read_leds(img, win, plan.leds)
     res.leds = [dict(key=l.key, name=l.name, state=l.state, lit_fraction=round(float(l.lit_fraction), 3),
-                     hue_ok=bool(l.hue_ok),
+                     hue_ok=bool(l.hue_ok), colour=l.colour,
                      expected=str(screen.leds.get(l.key, "ANY")).upper()
                      if match >= plan.identify_min_match or screen_id else "ANY",
                      centre=[round(float(v), 1) for v in l.centre], radius=round(float(l.radius), 1)) for l in leds]

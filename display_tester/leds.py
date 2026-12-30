@@ -31,21 +31,28 @@ class LedReading:
     hue_ok: bool             # glow colour matches the spec (only meaningful when ON)
     centre: tuple            # source-image pixel centre
     radius: float            # source-image pixel radius
+    colour: str = ""         # glow colour seen: "red" | "green" | "unclear"; "" = not checked
 
 
-def _hue_matches(hsv_ring, colour):
-    if colour == "any" or hsv_ring.size == 0:
-        return True
-    h, s, v = hsv_ring[:, 0], hsv_ring[:, 1], hsv_ring[:, 2]
-    glow = (s > 80) & (v > 120)
-    if glow.sum() < 10:
-        return False
-    hg = h[glow]
-    if colour == "red":
-        return float(((hg < 12) | (hg > 165)).mean()) > 0.5
-    if colour == "green":
-        return float(((hg > 25) & (hg < 95)).mean()) > 0.5
-    return True
+# OpenCV hue runs 0-180.  Red sits at both ends; the green LED shows from yellow-green
+# (about 20 on a webcam) to green (about 40-60).  Orange (12-18) belongs to neither.
+RED_HUE = (12, 160)          # red: below the first or above the second
+GREEN_HUE = (18, 95)
+
+
+def glow_colour(hsv_pixels):
+    """Colour of the coloured glow around a lit LED: 'red', 'green' or 'unclear'."""
+    if hsv_pixels.size == 0:
+        return "unclear"
+    h, s, v = hsv_pixels[:, 0], hsv_pixels[:, 1], hsv_pixels[:, 2]
+    hg = h[(s > 80) & (v > 120)]
+    if hg.size < 10:
+        return "unclear"
+    if float(((hg < RED_HUE[0]) | (hg > RED_HUE[1])).mean()) > 0.5:
+        return "red"
+    if float(((hg >= GREEN_HUE[0]) & (hg <= GREEN_HUE[1])).mean()) > 0.5:
+        return "green"
+    return "unclear"
 
 
 def is_greyscale(img):
@@ -95,7 +102,8 @@ def read_leds(img, window, specs, lit_threshold=0.30):
         else:
             lit = float((v[disc] > 200).mean())
         state = ON if lit >= lit_threshold else OFF
-        # a black & white camera cannot see colour: the LED is identified by position only
-        hue_ok = True if grey or state != ON else _hue_matches(patch[ring], sp.colour)
-        out.append(LedReading(sp.key, sp.name, state, lit, hue_ok, tuple(map(float, c)), r))
+        # a black & white camera cannot see colour (colour stays ""): the caller decides
+        colour = "" if grey or state != ON else glow_colour(patch[disc | ring])
+        hue_ok = sp.colour == "any" or colour in ("", sp.colour)
+        out.append(LedReading(sp.key, sp.name, state, lit, hue_ok, tuple(map(float, c)), r, colour))
     return out
